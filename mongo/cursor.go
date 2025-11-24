@@ -25,6 +25,9 @@ func (l *Loader) GetCursor(ctx context.Context, outputModuleHash string) (*sink.
 	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()
 
+	// DEBUG: Print what we're searching for
+	fmt.Printf("DEBUG GetCursor: Searching for cursor with outputModuleHash=%q\n", outputModuleHash)
+
 	res := l.database.Collection("_cursors").FindOne(
 		ctx,
 		bson.M{"id": outputModuleHash},
@@ -32,8 +35,10 @@ func (l *Loader) GetCursor(ctx context.Context, outputModuleHash string) (*sink.
 
 	if res.Err() != nil {
 		if res.Err() == mongo.ErrNoDocuments {
+			fmt.Printf("DEBUG GetCursor: No document found with id=%q (returning ErrCursorNotFound)\n", outputModuleHash)
 			return nil, ErrCursorNotFound
 		}
+		fmt.Printf("DEBUG GetCursor: Database error: %v\n", res.Err())
 		return nil, fmt.Errorf("getting cursor %q:  %w", outputModuleHash, res.Err())
 	}
 
