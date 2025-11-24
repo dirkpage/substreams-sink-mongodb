@@ -42,12 +42,30 @@ func (l *Loader) GetCursor(ctx context.Context, outputModuleHash string) (*sink.
 		return nil, fmt.Errorf("decoding cursor %q:  %w", outputModuleHash, err)
 	}
 
-	return sink.NewCursor(c.Cursor)
+	// DEBUG: Print what we found in the database
+	fmt.Printf("DEBUG GetCursor: Found document - Id=%s, Cursor=%q (len=%d), BlockNum=%d, BlockID=%s\n",
+		c.Id, c.Cursor, len(c.Cursor), c.BlockNum, c.BlockID)
+
+	cursor, err := sink.NewCursor(c.Cursor)
+	if err != nil {
+		fmt.Printf("DEBUG GetCursor: sink.NewCursor() returned error: %v\n", err)
+		return nil, fmt.Errorf("creating cursor from string: %w", err)
+	}
+
+	// DEBUG: Check if the cursor is blank after creation
+	fmt.Printf("DEBUG GetCursor: Created cursor - IsBlank=%v, Block=%v\n",
+		cursor.IsBlank(), cursor.Block())
+
+	return cursor, nil
 }
 
 func (l *Loader) WriteCursor(ctx context.Context, moduleHash string, c *sink.Cursor) error {
 	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()
+
+	// DEBUG: Print what we're about to save
+	fmt.Printf("DEBUG WriteCursor: Saving cursor - moduleHash=%s, Cursor=%q (len=%d), BlockNum=%d, BlockID=%s, IsBlank=%v\n",
+		moduleHash, c.String(), len(c.String()), c.Block().Num(), c.Block().ID(), c.IsBlank())
 
 	filter := bson.M{"id": moduleHash}
 	update := bson.M{"$set": cursorDocument{Id: moduleHash, Cursor: c.String(), BlockNum: c.Block().Num(), BlockID: c.Block().ID()}}
