@@ -5,6 +5,25 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## v2.1.1-beta
+
+### Added
+
+* Added periodic cursor saves every 100 blocks to prevent data loss on crashes
+* Added comprehensive structured logging for cursor operations using zap logger
+* Cursor saves now occur on all shutdowns (including error shutdowns), not just graceful termination
+
+### Fixed
+
+* Fixed database upsert validation to properly handle both inserts and updates, preventing duplicate primary key errors during re-indexing
+* Fixed cursor save logic to persist progress even when process terminates with errors
+* Simplified cursor write logic to use single upsert operation instead of update with fallback insert
+
+### Changed
+
+* Improved cursor observability with debug logs showing cursor strings, block numbers, and operation results
+* Enhanced error logging for cursor operations with full context (module hash, block number, error details)
+
 ## v2.1.0
 
 * Bump substreams to `v1.11.1`

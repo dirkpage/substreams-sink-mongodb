@@ -28,8 +28,9 @@ type MongoSinker struct {
 	logger *zap.Logger
 	tracer logging.Tracer
 
-	stats      *Stats
-	lastCursor *sink.Cursor
+	stats        *Stats
+	lastCursor   *sink.Cursor
+	blockCounter uint64
 }
 
 func New(sink *sink.Sinker, loader *mongo.Loader, tables mongo.Tables, logger *zap.Logger, tracer logging.Tracer) (*MongoSinker, error) {
@@ -55,11 +56,25 @@ func New(sink *sink.Sinker, loader *mongo.Loader, tables mongo.Tables, logger *z
 }
 
 func (s *MongoSinker) writeLastCursor(ctx context.Context, err error) {
-	if s.lastCursor == nil || err != nil {
+	if s.lastCursor == nil {
 		return
 	}
 
-	_ = s.loader.WriteCursor(ctx, s.OutputModuleHash(), s.lastCursor)
+	// Log whether we're saving on error or graceful shutdown
+	if err != nil {
+		s.logger.Info("saving cursor on error shutdown",
+			zap.Stringer("cursor_block", s.lastCursor.Block()),
+			zap.Error(err))
+	}
+
+	if writeErr := s.loader.WriteCursor(ctx, s.OutputModuleHash(), s.lastCursor); writeErr != nil {
+		s.logger.Error("failed to write cursor on shutdown",
+			zap.Stringer("cursor_block", s.lastCursor.Block()),
+			zap.Error(writeErr))
+	} else {
+		s.logger.Info("cursor saved on shutdown",
+			zap.Stringer("cursor_block", s.lastCursor.Block()))
+	}
 }
 
 func (s *MongoSinker) Run(ctx context.Context) {
@@ -109,6 +124,23 @@ func (s *MongoSinker) HandleBlockScopedData(ctx context.Context, data *pbsubstre
 	}
 
 	s.lastCursor = cursor
+	s.blockCounter++
+
+	// Save cursor every 100 blocks
+	if s.blockCounter%100 == 0 {
+		// Use background context since we don't want to block block processing
+		saveCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		err := s.loader.WriteCursor(saveCtx, s.OutputModuleHash(), cursor)
+		cancel()
+		if err != nil {
+			s.logger.Warn("failed to save cursor periodically",
+				zap.Uint64("block_num", cursor.Block().Num()),
+				zap.Error(err))
+		} else {
+			s.logger.Debug("cursor saved periodically",
+				zap.Uint64("block_num", cursor.Block().Num()))
+		}
+	}
 
 	return nil
 }
